@@ -1,16 +1,16 @@
 """
-cm.py – Process the xcm file
+cm.py – Generate class model wiki pages from an xcm file
 """
 
 # System
-import sys
 import logging
-from pathlib import Path
+import shutil
+import sys
+from pathlib import Path, PurePosixPath
 
 # Model Integration
 from xcm_parser.class_model_parser import ClassModelParser
-
-from xcm_wiki.exceptions import *
+from xcm_parser.exceptions import MPException
 
 _logger = logging.getLogger(__name__)
 
@@ -50,114 +50,86 @@ _mult_name = {
     "Mc" : "zero, one or many"
 }
 
+_no_description = "_No description yet_"
+_image_folder = "images"
+
 
 class ClassModelFile:
     """
-    Manage formatting and output of class and relationship description wiki templates
+    Generate the wiki pages that describe a class model
     """
 
-    def __init__(self, model_fname: str, dir_name: str, debug=False):
+    def __init__(self, model_fname: str, dir_name: str, source_url: str | None = None, debug=False):
         """
-        Parse the model file and generate a markdown (*.md) wiki template file for each class
-        and relationship.
+        Parse the model file and generate these markdown (*.md) files:
 
-        For class descriptions, use the file name pattern: <class_name>.md with hyphens in place of spaces
-        in the class name. Ex: Shaft-Level.md
+            <Subsystem-Name>-Class-Model.md -- index of all class and relationship pages
+            <Class-Name>.md -- one per non-imported class. Ex: Shaft-Level.md
+            <rnum>.md -- one per relationship. Ex: R21.md
 
-        For relationship descriptions, use file name pattern: <rnum>.md  Ex: R21.md
+        Each image referenced in a description is copied into the wiki.
 
         :param model_fname: Name of the class model *.xcm file
         :param dir_name: The markdown files will be created/updated in this directory
+        :param source_url: Web location of the folder containing the xcm file, used to link to the model source
+        :param debug: Run the parser in debug mode
         """
-
-        # Resolve directories to absolute paths
         self.wiki_path = Path(dir_name).resolve()
-        self.wiki_path.mkdir(exist_ok=True)  # Create the wiki dir if it does not exist
         self.xcm_model_path = Path(model_fname).resolve()
+        self.source_url = source_url.rstrip('/') if source_url else None
 
-        # Parse the model .xcm file
-
-        # Model
         _logger.info(f"Parsing the class model: {self.xcm_model_path}")
         try:
             self.model = ClassModelParser.parse_file(file_input=self.xcm_model_path, debug=debug)
-        except WGFileException as e:
-            _logger.error(f"Cannot open class model file: {self.xcm_model_path}")
+        except MPException as e:
+            _logger.error(f"Cannot parse class model file: {self.xcm_model_path}")
             sys.exit(str(e))
         _logger.info("Parsing complete")
 
+        self.wiki_path.mkdir(exist_ok=True)  # Create the wiki dir if it does not exist
+
+        # Imported classes are described with their home subsystem
+        self.classes = [c for c in self.model.classes if not c.get('import')]
+
+        self.format_index()
         self.format_classes()
         self.format_relationships()
 
+    def format_index(self):
+        """
+        Generate the page that links to every class and relationship page
+        """
+        title = f"{self.model.subsystem['name']} Class Model"
+        lines = []
+        if self.source_url:
+            stem = self.xcm_model_path.stem
+            lines += [
+                f"#### [{self.model.subsystem['name']} Class Diagram]({self.source_url}/layouts/{stem}.pdf)", "",
+                f"#### [Class Model Text]({self.source_url}/{self.xcm_model_path.name})", "",
+            ]
+        lines += ["#### Classes"]
+        lines += [f"+ [[{name}]]" for name in sorted(c['name'] for c in self.classes)]
+        lines += ["", "#### Relationships"]
+        rnums = sorted((r['rnum'] for r in self.model.rels), key=lambda rnum: int(rnum.lstrip('OR')))
+        lines += [f"+ [[{rnum}]]" for rnum in rnums]
+        self.gen_md_file(name=title, content=lines)
+
     def format_classes(self):
         """
-        Here is the wiki template we want to create for each class,
-        shown between the --- borders which are not part of the generated template:
-
-        Example 1 - where all of attributes are referential
-        ---
-        <description>
-
-        ### Identifiers
-        1. ID + Domain
-        2. Name + Number + Domain
-
-        ### Attributes
-
-        No non-referential attributes.
-        ---
-
-        Notes:
-            <description> will be replaced later by the user, all <> items are to be filled in by the user
-            Two identifiers were found and filled based on the model parse
-            In this case, all of the attributes were referential, so no entries appear in the Attributes
-            section.
-
-        Example 2: Two non-referential attributes found:
-        ---
-        <description>
-
-        ### Identifiers
-        1. ID
-
-        ### Attributes
-
-        #### Tail number
-
-        <description>
-
-        **Type:** Tail Number, based on <basetype>
-
-        #### Altitude
-
-        <description>
-
-        **Type:** Altitude MSL, based on <basetype>
-        ---
+        Generate a page for each class: description, identifiers and attributes
         """
-        for c in self.model.classes:
-            lines = []
-            if c.get('import'):
-                continue  # Skip all imported classes
-
+        for c in self.classes:
             _logger.info(f"Formatting class: {c['name']}")
-            # Class description: User will paste in this part
-            lines.append("<description>")  # User will fill this in
-            lines.append("")  # Blank line (OS independent newlines added when file is written out)
+            lines = self.format_description(c, label=c['name'])
 
-            # Identifiers: Generated from parse
-            lines.append("### Identifiers")
-            lines.append("")
-            id_text = ClassModelFile.build_id_list(c['attributes'])
-            lines.extend(id_text)  # id_text is a list of identiifer strings and we append those strings to our lines
+            lines += ["", "### Identifiers", ""]
+            lines += self.build_id_list(c['attributes'])
+            if c.get('id_description'):
+                lines += ["", *self.format_text(c['id_description'], c.get('id_description_images', []))]
 
-            # Attributes
-            lines.append("")
-            lines.append("### Attributes")
-            attr_text = ClassModelFile.build_attr_section(cname=c['name'], attributes=c['attributes'])
-            lines.extend(attr_text)
+            lines += ["", "### Attributes", ""]
+            lines += self.build_attr_section(cname=c['name'], attributes=c['attributes'])
 
-            # Generate the wiki class md file
             self.gen_md_file(name=c['name'], content=lines)
 
     @staticmethod
@@ -168,161 +140,190 @@ class ClassModelFile:
         :param attributes: Attribute parse for a single class
         :return: A list of identifier entries ordered by id number
         """
-
-        # For reference, here is an example attribute record:
-
-        # {'I': [ID_a(number=1, superid=False)], 'OR': [], 'R': [(2018, False)], 'derived': False, 'name': 'Action'}
-
-        # All we care about here is the 'I' section
-        # The value of the 'I' key is a list of ID_a tuples
-        # If this list is empty, this is not an identifier attribute and we move on to the next attribute
-
-        # Otherwise, we care only about the .number value in each ID_a tuple
-        # The same identifier attribute may be a member of more than one identifier
-
-        identifiers = dict()  # Dictionary keyed by id number
+        # An attribute's 'I' value is a list of ID_a tuples, one per identifier in which it participates
+        identifiers: dict[int, list[str]] = {}
         for a in attributes:
-            if not a.get('I'):
-                continue  # This attribute is not part of any identifier, move on to the next attribute
-            for i in a['I']:
-                # For each identifier in which this attribute participates...
-                inum = i.number
-                if not identifiers.get(inum):
-                    # First time we encounter this number, make a new entr for the id num with this attr name
-                    identifiers[inum] = [a['name']]
-                else:
-                    # Add this attr name to the existing identifier number entry
-                    identifiers[inum].append(a['name'])
-        id_lines = [f"{i}. {" + ".join(identifiers[i])}" for i in sorted(identifiers)]
-        return id_lines
+            for i in a.get('I', []):
+                identifiers.setdefault(i.number, []).append(a['name'])
+        return [f"{i}. {' + '.join(identifiers[i])}" for i in sorted(identifiers)]
 
-    @staticmethod
-    def build_attr_section(cname: str, attributes) -> list[str]:
+    def build_attr_section(self, cname: str, attributes) -> list[str]:
         """
-        We either state that there are no non-referential attributes or
-        we add a name/type entry per non-referential attribute
+        Describe each non-referential attribute. Referential attributes are covered by their relationships, so we
+        include one only if the modeler has supplied a description.
 
-        :param cname: Name of the class, for the warning message
+        :param cname: Name of the class
         :param attributes: Attribute parse for a single class
-        :return: All lines of text in the attribute definitions (under the attribute section header)
+        :return: All lines of text under the attribute section header
         """
-        non_ref_attrs = [a for a in attributes if not a.get('R')]
-        if not non_ref_attrs:
-            return ["\nNo non-referential attributes."]
-        else:
-            text = []
-            for nr in non_ref_attrs:
-                try:
-                    text.append(f"\n#### {nr['name']}\n\n**Type:** {nr['type']}, based on String")
-                except KeyError as e:
-                    if nr.get('name'):
-                        _logger.warning(f"No type specified for attribute: {cname}.{nr['name']} -- inserting <tbd>")
-                        text.append(f"\n#### {nr['name']}\n\n**Type:** <tbd>, based on String")
-            return text
+        described = [a for a in attributes if not a.get('R') or a.get('description')]
+        if not described:
+            return ["No non-referential attributes"]
+
+        lines = []
+        for a in described:
+            label = f"{cname}.{a['name']}"
+            if not a.get('type'):
+                _logger.warning(f"No type specified for attribute: {label}")
+            lines += [f"#### {a['name']}", ""]
+            lines += self.format_description(a, label=label)
+            lines += ["", f"**Type:** {a.get('type', '_not specified_')}", ""]
+            if a.get('derived'):
+                lines += ["**Derived**", ""]
+            if a.get('default_value'):
+                lines += [f"**Initial value:** `{a['default_value']}`", ""]
+        return lines[:-1]  # Without the trailing blank line
 
     def format_relationships(self):
         """
-        We generate a different wiki template for each relationship type: association, ordinal, generalization
+        Generate a page for each relationship: header, phrases, description and formalization
         """
         for r in self.model.rels:
             _logger.info(f"Formatting relationship: {r['rnum']}")
             if r.get('t_side'):
-                # Association
-                rtext = ClassModelFile.format_assoc(r)
+                lines = self.format_assoc(r)
             elif r.get('ascend'):
-                # Ordinal
-                rtext = ClassModelFile.format_ordinal(r)
+                lines = self.format_ordinal(r)
             else:
-                # Generalization
-                rtext = ClassModelFile.format_gen(r)
+                lines = self.format_gen(r)
 
-            # Header boundary
-            rtext.append("")
-            rtext.append("---")
+            lines += ["", "---", ""]
+            lines += self.format_description(r, label=r['rnum'])
+            lines += ["", "### Formalization", ""]
+            lines += [f"    {f}" for f in self.build_formalization(r)]
 
-            # Description section
-            rtext.append("")
-            rtext.append("<description>")
-
-            # Generate the wiki relationship md file
-            self.gen_md_file(name=r['rnum'], content=rtext)
-
-    @staticmethod
-    def format_ordinal(r) -> list[str]:
-        """
-        Generate the text for an ordinal relationship description
-
-        :param r: The relationship parse
-        :return: All text lines in the ordinal description
-        """
-        return [
-            f"## {r['rnum']} / Ordinal",
-            "",
-            f"[[{r['ascend']['cname']}]] {r['ascend']['highval']}, "
-            f"{r['ascend']['lowval']}"
-        ]
-
-    @staticmethod
-    def format_gen(r) -> list[str]:
-        """
-        Generate the text for a generalization description
-
-        :param r: The relationship parse
-        :return: All text lines in the generalization description
-        """
-        subs = r['subclasses']  # The list of subclass names
-        sub1 = subs[0]  # We use "is a" or "is an" based on the first character in the first subclass name
-        n = "n" if sub1[0].lower() in 'aeiou' else ""
-        # We wrap each name in [[ ]] braces so each class name is a link to its class description page
-        h_isa = f"[[{r['superclass']}]] is a{n} "
-        br_subs = [f"[[{s}]]" for s in subs]
-
-        if len(subs) == 2:
-            # With only two classes we say: SubclassA or SubclassB
-            h_subnames = f"{br_subs[0]} or {br_subs[1]}"
-        else:
-            # Otherwise we say: SubclassA, SubclassB, ... or Subclass<x>
-            h_subnames = f"{', '.join(br_subs[:-1])}, or {br_subs[-1]}"
-
-        return [
-            f"### {r['rnum']} / Generalization",
-            "",
-            h_isa + h_subnames,
-            ]
+            self.gen_md_file(name=r['rnum'], content=lines)
 
     @staticmethod
     def format_assoc(r) -> list[str]:
         """
+        In the model, each phrase is grouped with the multiplicity and class that it leads to. So this:
+
+            travels through, 1 Shaft
+            is conduit for, 1 Cabin
+
+        reads as: Cabin travels through exactly one Shaft, Shaft is conduit for exactly one Cabin
+
         :param r: The relationship parse
-        :return: All text lines in the association description
+        :return: The association header and phrases
         """
-        # Relationship header
-        text: list[str] = []
-        amult = r.get('assoc_mult', '')  # This only applies if there is an association class
-        amult = f"-{amult}" if amult else ""
-        mult = f"{_format_rule[(r['t_side']['mult'], r['p_side']['mult'])]}{amult}"  # Put multipicity in standard form
-        text.append(f"## {r['rnum']} / {mult}")
-        text.append("")
+        t, p = r['t_side'], r['p_side']
+        mult = _format_rule[(t['mult'], p['mult'])]
+        if r.get('assoc_mult'):  # Only present if there is an association class
+            mult += f"-{r['assoc_mult']}"
+        return [
+            f"## {r['rnum']} / {mult}",
+            "",
+            f"[[{p['cname']}]] {t['phrase']} _{_mult_name[t['mult']]}_ [[{t['cname']}]]",
+            "",
+            f"[[{t['cname']}]] {p['phrase']} _{_mult_name[p['mult']]}_ [[{p['cname']}]]",
+        ]
 
-        # Relationship phrases
-        text.append(f"[[{r['t_side']['cname']}]] {r['t_side']['phrase']} _{_mult_name[r['t_side']['mult']]}_ [[{r['p_side']['cname']}]]")
-        text.append("")
-        text.append(f"[[{r['p_side']['cname']}]] {r['p_side']['phrase']} _{_mult_name[r['p_side']['mult']]}_ [[{r['t_side']['cname']}]]")
+    @staticmethod
+    def format_ordinal(r) -> list[str]:
+        """
+        :param r: The relationship parse
+        :return: The ordinal header and phrases
+        """
+        a = r['ascend']
+        return [f"## {r['rnum']} / Ordinal", "", f"[[{a['cname']}]] {a['highval']}, {a['lowval']}"]
 
-        return text
+    @staticmethod
+    def format_gen(r) -> list[str]:
+        """
+        :param r: The relationship parse
+        :return: The generalization header and is-a phrase
+        """
+        links = [f"[[{s}]]" for s in r['subclasses']]
+        article = "an" if r['subclasses'][0][0] in 'AEIOU' else "a"
+        subs = f"{', '.join(links[:-1])} _or_ {links[-1]}" if len(links) > 1 else links[0]
+        return [f"## {r['rnum']} / Generalization", "", f"[[{r['superclass']}]] _is {article}_ {subs}"]
+
+    @staticmethod
+    def build_formalization(r) -> list[str]:
+        """
+        Restate the references that formalize a relationship using the same notation as the xcm file
+
+        :param r: The relationship parse
+        :return: One line per reference, or the ranking attribute of an ordinal relationship
+        """
+        def attr_set(side) -> str:
+            attrs = side['attrs']
+            text = attrs[0] if len(attrs) == 1 else f"({', '.join(attrs)})"
+            return f"{side['class']}.{text}"
+
+        if r.get('ascend'):
+            oform = r['oform']
+            id_tag = "I" if oform['id'] == 1 else f"I{oform['id']}"
+            return [f"{r['ascend']['cname']}.{oform['ranking attr']['name']} : {id_tag}"]
+
+        refs = r.get('genrefs') or [r[k] for k in ('ref1', 'ref2') if k in r]
+        lines = []
+        for ref in refs:
+            reflexive = f".{ref['reflexive_phrase']}" if ref.get('reflexive_phrase') else ""
+            lines.append(f"{attr_set(ref['source'])} -> {attr_set(ref['target'])}{reflexive}")
+        return lines
+
+    def format_description(self, element, label: str) -> list[str]:
+        """
+        :param element: Parse of a class, attribute or relationship
+        :param label: Name of the element, for the warning message
+        :return: Description text, or a visible placeholder if none was supplied
+        """
+        if not element.get('description'):
+            _logger.warning(f"No description: {label}")
+            return [_no_description]
+        return self.format_text(element['description'], element.get('description_images', []))
+
+    def format_text(self, text: str, images: list[str]) -> list[str]:
+        """
+        Pass descriptive text through as is, except that each image marker is replaced by a wiki image link set off
+        by blank lines, and the image file is copied into the wiki.
+
+        :param text: Description text from the parse
+        :param images: Paths, relative to the xcm file, of the images marked in the text
+        :return: Lines of markdown
+        """
+        links = {f"<{i}>": f"[[{self.copy_image(i)}]]" for i in images}
+        lines = []
+        after_image = False
+        for line in text.split('\n'):
+            link = links.get(line.strip())
+            if (link or after_image) and line.strip() and lines and lines[-1]:
+                lines.append("")
+            lines.append(link or line)
+            after_image = bool(link)
+        return lines
+
+    def copy_image(self, image: str) -> str:
+        """
+        Copy an image to the same relative location in the wiki. An image outside the model folder goes in the
+        wiki image folder.
+
+        :param image: Path relative to the xcm file
+        :return: Path relative to the wiki
+        """
+        wiki_image = PurePosixPath(image)
+        if wiki_image.is_absolute() or '..' in wiki_image.parts:
+            wiki_image = PurePosixPath(_image_folder) / wiki_image.name
+
+        source = self.xcm_model_path.parent / image
+        if source.is_file():
+            target = self.wiki_path / wiki_image
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source, target)
+            _logger.info(f"Copied: {target}")
+        else:
+            _logger.warning(f"Image not found: {source}")
+        return str(wiki_image)
 
     def gen_md_file(self, name: str, content: list[str]):
         """
         Writes content out to a markdown file
 
-        :param name: The basename of the file, the .md suffix will be appended
-        :param content: A list of newline terminates strings to be written out to the file
+        :param name: The page name, with spaces replaced by hyphens and the .md suffix added in the file name
+        :param content: Lines of text without newlines
         """
-
-        # Replace any spaces with the hyphen character, no change to case
         file_path = self.wiki_path / f"{name.replace(' ', '-')}.md"
-
-        with file_path.open("w", encoding="utf-8") as f:
-            f.writelines("\n".join(content))
-
+        file_path.write_text("\n".join(content) + "\n", encoding="utf-8")
         _logger.info(f"Created: {file_path}")

@@ -1,8 +1,15 @@
-## Class Model Description Wiki Template Generator
+## Class Model Description Wiki Generator
 
-Here we take an *.xcm file (Executable Class Model) as input and output a set of class and relationship description markdown files into a local Github wiki directory.
+Here we take an *.xcm file (Executable Class Model) as input and output a set of class and relationship description markdown files into a local Github wiki directory. An index page links to all of them.
 
-This saves a lot of typing and cut and paste creating the wiki documentation of an Executable UML class model.
+The descriptions come from the *.xcm file, along with the identifiers, attribute types, relationship phrases and formalization. Images referenced in the descriptions are copied into the wiki. So the model file is the single source for the wiki pages.
+
+These folders are expected next to the xcm file:
+
+    class-model/
+        elevator.xcm
+        images/         images referenced in descriptions, <R2-10.png> for example
+        layouts/        elevator.pdf, the class diagram
 
 Let's say you have a file named elevator.xcm in the current working directory
 
@@ -14,7 +21,9 @@ Just do this:
 
 `-w` specifies the target wiki directory, it will be created if it does not exist
 
-Any files in the target directory will be overwritten each time you run the command.
+`-u` (optional) specifies the web location of the folder containing the xcm file, https://github.com/me/elevator/blob/main/class-model for example. If supplied, the index page links to the class diagram and the model text.
+
+The generated pages are overwritten each time you run the command, so edit descriptions in the xcm file and not in the wiki. Other files in the wiki, such as Home.md, are left alone.
 
 There are some debug options, version etc.
 

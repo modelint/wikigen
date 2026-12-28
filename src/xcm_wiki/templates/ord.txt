@@ -1,5 +1,11 @@
 ## OR1 / Ordinal
 
-[[class]] above, below
+[[Class]] above, below
 
 ---
+
+Description
+
+### Formalization
+
+    Class.Rank : I2

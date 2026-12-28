@@ -1,11 +1,26 @@
+Class description
+
+[[images/class-10.png]]
 
 ### Identifiers
-1. <id>
+
+1. A + B
+2. C
+
+Identifier description
 
 ### Attributes
 
-No non-referential attributes.
-
 #### Name
 
-**Type:** X, based on String
+Attribute description
+
+**Type:** X
+
+**Derived**
+
+**Initial value:** `x`
+
+(or if there are none)
+
+No non-referential attributes

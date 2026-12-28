@@ -1,8 +1,14 @@
-## R1 / 1:1
+## R1 / 1:1c-1
 
 [[ClassA]] Tphrase _exactly one_ [[ClassB]]
 
-[[ClassB]] Pphrase _exactly one_ [[ClassA]]
+[[ClassB]] Pphrase _zero or one_ [[ClassA]]
 
 ---
 
+Description
+
+### Formalization
+
+    ClassC.A -> ClassA.ID
+    ClassC.(B, D) -> ClassB.(ID, D)
