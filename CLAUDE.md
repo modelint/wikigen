@@ -4,7 +4,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-`wikigen` reads an Executable UML class model (`.xcm` file) and writes one GitHub-wiki markdown file per class and per relationship. It also writes an index page and copies in the images that descriptions refer to. The `.xcm` file is the single source: descriptions are edited there, not in the wiki. The target layout is modeled on https://github.com/modelint/elevator/wiki/Elevator-Class-Model.
+`wikigen` generates the GitHub wiki for the class models of a **single domain**. It reads one Executable UML class model (`.xcm` file) per subsystem and writes a markdown page per class, per relationship, and per subsystem (an index), and copies in the images that descriptions refer to. The `.xcm` files are the single source: descriptions are edited there, not in the wiki. The target layout is modeled on https://github.com/modelint/elevator/wiki/Elevator-Class-Model.
+
+Input is a domain folder laid out as `<domain>/<subsystem>/class-model/<one file>.xcm`. Subsystem folders without a `class-model` folder are ignored.
 
 The PyPI package is `xcm-wiki-gen`, the import package is `xcm_wiki`, and the command is `wikigen`.
 
@@ -15,22 +17,24 @@ Requires Python 3.13+.
 ```
 pip install -e ".[dev,build]"           # dev install
 
-wikigen -m path/to/model.xcm -w outdir  # generate (or: python -m xcm_wiki ...)
-wikigen -m model.xcm -w outdir -u URL   # URL of the xcm's folder; adds diagram/model links to the index
-wikigen -m model.xcm -w outdir -L       # keep the xcm_wiki.log diagnostic file in the cwd
-wikigen -m model.xcm -w outdir -D       # parser debug: PDFs in ./diagnostics (needs graphviz `dot`)
+wikigen -d path/to/domain -w outdir     # generate (or: python -m xcm_wiki ...)
+wikigen -d domain -w outdir -u URL      # URL of the domain folder; adds diagram/model links to each index
+wikigen -d domain -w outdir -L          # keep the xcm_wiki.log diagnostic file (lists each missing description)
+wikigen -d domain -w outdir -D          # parser debug: PDFs in ./diagnostics (needs graphviz `dot`)
 
 bump2version patch                      # updates pyproject.toml and __init__.py, commits, and tags
 python -m build                         # build the distribution
 ```
 
-There are no tests or linter configuration. To check a change, generate from `src/xcm_wiki/input/ego/class-model/ego.xcm` into a scratch directory and inspect the markdown. The `working/` directory is gitignored and holds local models and output.
+There are no tests or linter configuration. To check a change, generate from `src/xcm_wiki/input/vehicle-guidance` (`ego` is fully described, `road` has no descriptions) into a scratch directory and inspect the markdown. The `working/` directory is gitignored and holds local models and output.
 
 Every run overwrites the generated pages in the target directory but never deletes stale ones (a renamed class leaves its old page behind). Don't point `-w` at a real wiki when testing.
 
 ## Architecture
 
-The flow is `__main__.py` (arguments, logging) → `ClassModelFile` in `cm.py`, whose constructor does everything: parse, `format_index()`, `format_classes()`, `format_relationships()`, and a write through `gen_md_file()` for each item.
+The flow is `__main__.py` (arguments, logging) → `Domain` in `domain.py` → one `ClassModelFile` in `cm.py` per subsystem. `Domain` parses and validates every model (same domain name, no duplicate page names) before anything is written, then calls `generate()` on each.
+
+**The sidebar and the "About this domain" page belong to the user.** `Domain.update_sidebar()` creates them only if they don't exist and never modifies them, since users rearrange and extend the sidebar by hand. If an existing sidebar lacks a link to a subsystem, it only logs a warning with the line to add. Everything written by `ClassModelFile` is overwritten on each run.
 
 **Parsing lives in a separate package.** `xcm-parser` (also by modelint) owns the `.xcm` grammar (`class_model.peg`) and returns a `Subsystem_a` namedtuple (`subsystem domain classes rels metadata`). `classes` and `rels` are lists of plain dicts, so `cm.py` depends on the key names produced by that package's `class_model_visitor.py`. Read that file to learn what data is available. Syntax changes belong in that package, not here.
 
@@ -45,7 +49,8 @@ The flow is `__main__.py` (arguments, logging) → `ClassModelFile` in `cm.py`, 
 - `[[Class Name]]` is a wiki link to the class's page.
 - Classes marked `<import:...>` get no page, since they are documented in their home subsystem. Relationship pages still link to them.
 - Referential attributes (`R` tag) are omitted unless they have a description.
-- A missing description or type is logged as a warning and shown as a visible placeholder.
+- A missing description or type is shown as a visible placeholder. Missing descriptions are summarized in one warning per subsystem.
+- The subsystem description goes above the Classes header. `xcm-parser` 0.4.0 does not supply one, so this is always a placeholder; `format_index()` will pick it up if a later version adds a `description` key to the `subsystem` dict.
 - `_format_rule` in `cm.py` normalizes multiplicity pairs for the header only (`M:1` is shown as `1:M`).
 
 The files in `src/xcm_wiki/templates/` are reference examples of the intended output and are not loaded by the code. The actual format is hard-coded in `cm.py`, so update both when the format changes.

@@ -1,0 +1,13 @@
+#### [Subsys Class Diagram](url)
+
+#### [Class Model Text](url)
+
+Subsystem description
+
+#### Classes
++ [[ClassA]]
++ [[ClassB]]
+
+#### Relationships
++ [[R1]]
++ [[OR2]]

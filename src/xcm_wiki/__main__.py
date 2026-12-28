@@ -11,7 +11,7 @@ from pathlib import Path
 import atexit
 
 # MX
-from xcm_wiki.cm import ClassModelFile
+from xcm_wiki.domain import Domain
 from xcm_wiki import version
 
 _logpath = Path("xcm_wiki.log")
@@ -32,13 +32,12 @@ def get_logger():
 # Configure the expected parameters and actions for the argparse module
 def parse(cl_input):
     parser = argparse.ArgumentParser(description=_progname)
-    parser.add_argument('-m', '--model', action='store',
-                        help='Name xcm file')
+    parser.add_argument('-d', '--domain', action='store',
+                        help='Domain folder containing a <subsystem>/class-model/*.xcm file for each subsystem')
     parser.add_argument('-w', '--wikipath', action='store',
                         help='Where to generate the markdown files. Directory created if it does not exist.')
     parser.add_argument('-u', '--url', action='store',
-                        help='Web location of the folder containing the xcm file. Adds links to the class diagram '
-                             'and model text.')
+                        help='Web location of the domain folder. Adds links to each class diagram and model text.')
     parser.add_argument('-D', '--debug', action='store_true',
                         help='Parser debug mode -- outputs parse diagnostics to pdf files')
     parser.add_argument('-L', '--log', action='store_true',
@@ -46,8 +45,8 @@ def parse(cl_input):
     parser.add_argument('-V', '--version', action='store_true',
                         help='Print the current version of the wiki generator app')
     args = parser.parse_args(cl_input)
-    if args.model and not args.wikipath:
-        parser.error('a wiki directory (-w) is required to process a model')
+    if args.domain and not args.wikipath:
+        parser.error('a wiki directory (-w) is required to process a domain')
     return args
 
 
@@ -69,8 +68,8 @@ def main():
         sys.exit(0)
 
     # Domain specified
-    if args.model:
-        ClassModelFile(model_fname=args.model, dir_name=args.wikipath, source_url=args.url, debug=args.debug)
+    if args.domain:
+        Domain(domain_dir=args.domain, wiki_dir=args.wikipath, source_url=args.url, debug=args.debug)
 
     logger.info("No problemo")  # We didn't die on an exception, basically
     # print("\nNo problemo")

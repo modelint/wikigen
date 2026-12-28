@@ -1,29 +1,37 @@
 ## Class Model Description Wiki Generator
 
-Here we take an *.xcm file (Executable Class Model) as input and output a set of class and relationship description markdown files into a local Github wiki directory. An index page links to all of them.
+Here we take the *.xcm files (Executable Class Models) of a single modeled domain as input and output a set of class and relationship description markdown files into a local Github wiki directory.
 
-The descriptions come from the *.xcm file, along with the identifiers, attribute types, relationship phrases and formalization. Images referenced in the descriptions are copied into the wiki. So the model file is the single source for the wiki pages.
+The descriptions come from the *.xcm files, along with the identifiers, attribute types, relationship phrases and formalization. Images referenced in the descriptions are copied into the wiki. So the model files are the single source for the wiki pages. A placeholder is inserted wherever a description is missing.
 
-These folders are expected next to the xcm file:
+Start with a domain folder that contains a folder for each subsystem. Each subsystem has one class-model folder with one *.xcm file:
 
-    class-model/
-        elevator.xcm
-        images/         images referenced in descriptions, <R2-10.png> for example
-        layouts/        elevator.pdf, the class diagram
+    vehicle-guidance/
+        ego/
+            class-model/
+                ego.xcm
+                images/     images referenced in descriptions, <R152-10.png> for example
+        road/
+            class-model/
+                road.xcm
 
-Let's say you have a file named elevator.xcm in the current working directory
+Then do this:
 
-Just do this:
+`% wikigen -d vehicle-guidance -w driving.wiki`
 
-`% wikigen -m elevator.xcm -w ev_wiki`
-
-`-m` specifies the path to your xcm file
+`-d` specifies the path to your domain folder
 
 `-w` specifies the target wiki directory, it will be created if it does not exist
 
-`-u` (optional) specifies the web location of the folder containing the xcm file, https://github.com/me/elevator/blob/main/class-model for example. If supplied, the index page links to the class diagram and the model text.
+`-u` (optional) specifies the web location of the domain folder, https://github.com/me/driving/blob/main/vehicle-guidance for example. If supplied, each subsystem page links to its class diagram (a pdf with the same name as the xcm file, anywhere in the subsystem folder) and its model text.
 
-The generated pages are overwritten each time you run the command, so edit descriptions in the xcm file and not in the wiki. Other files in the wiki, such as Home.md, are left alone.
+### What gets generated
+
+For each subsystem you get a page that links to a page for each class and relationship. These pages are overwritten each time you run the command, so edit descriptions in the xcm file and not in the wiki.
+
+If they don't already exist, you also get a sidebar with a section for the domain and a placeholder page for the domain description. These are yours to edit and rearrange, and are never overwritten. If you add a subsystem later, wikigen will tell you what link to add to your sidebar.
+
+Any other files in the wiki, such as Home.md, are left alone.
 
 There are some debug options, version etc.
 

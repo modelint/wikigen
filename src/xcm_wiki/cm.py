@@ -7,6 +7,7 @@ import logging
 import shutil
 import sys
 from pathlib import Path, PurePosixPath
+from urllib.parse import quote
 
 # Model Integration
 from xcm_parser.class_model_parser import ClassModelParser
@@ -50,18 +51,60 @@ _mult_name = {
     "Mc" : "zero, one or many"
 }
 
-_no_description = "_No description yet_"
+NO_DESCRIPTION = "_No description yet_"
 _image_folder = "images"
+
+
+def page_name(title: str) -> str:
+    """
+    :param title: Title of a wiki page. Ex: Shaft Level
+    :return: Name of the page as it appears in the file name and url. Ex: Shaft-Level
+    """
+    return title.replace(' ', '-')
 
 
 class ClassModelFile:
     """
-    Generate the wiki pages that describe a class model
+    Generate the wiki pages that describe the class model of a single subsystem
     """
 
-    def __init__(self, model_fname: str, dir_name: str, source_url: str | None = None, debug=False):
+    def __init__(self, xcm_path: Path, subsystem_path: Path, wiki_path: Path, source_url: str | None = None,
+                 debug=False):
         """
-        Parse the model file and generate these markdown (*.md) files:
+        Parse the model file. No output is produced until generate() is called.
+
+        :param xcm_path: The class model *.xcm file
+        :param subsystem_path: The subsystem folder that contains the class model
+        :param wiki_path: The markdown files will be created/updated in this directory
+        :param source_url: Web location of the subsystem folder, used to link to the model source
+        :param debug: Run the parser in debug mode
+        """
+        self.xcm_path = xcm_path
+        self.subsystem_path = subsystem_path
+        self.wiki_path = wiki_path
+        self.source_url = source_url
+        self.copied_images: dict[str, Path] = {}
+        self.described = 0  # Number of elements with and without a description
+        self.undescribed = 0
+
+        _logger.info(f"Parsing the class model: {self.xcm_path}")
+        try:
+            self.model = ClassModelParser.parse_file(file_input=self.xcm_path, debug=debug)
+        except MPException as e:
+            _logger.error(f"Cannot parse class model file: {self.xcm_path}")
+            sys.exit(str(e))
+        _logger.info("Parsing complete")
+
+        self.name = self.model.subsystem['name']
+        self.index_title = f"{self.name} Class Model"
+        # Imported classes are described with their home subsystem
+        self.classes = [c for c in self.model.classes if not c.get('import')]
+        # Title of each page to be generated
+        self.pages = [self.index_title, *(c['name'] for c in self.classes), *(r['rnum'] for r in self.model.rels)]
+
+    def generate(self, copied_images: dict[str, Path]):
+        """
+        Generate these markdown (*.md) files:
 
             <Subsystem-Name>-Class-Model.md -- index of all class and relationship pages
             <Class-Name>.md -- one per non-imported class. Ex: Shaft-Level.md
@@ -69,50 +112,46 @@ class ClassModelFile:
 
         Each image referenced in a description is copied into the wiki.
 
-        :param model_fname: Name of the class model *.xcm file
-        :param dir_name: The markdown files will be created/updated in this directory
-        :param source_url: Web location of the folder containing the xcm file, used to link to the model source
-        :param debug: Run the parser in debug mode
+        :param copied_images: Source of each image copied so far, keyed by location in the wiki. Updated here.
         """
-        self.wiki_path = Path(dir_name).resolve()
-        self.xcm_model_path = Path(model_fname).resolve()
-        self.source_url = source_url.rstrip('/') if source_url else None
-
-        _logger.info(f"Parsing the class model: {self.xcm_model_path}")
-        try:
-            self.model = ClassModelParser.parse_file(file_input=self.xcm_model_path, debug=debug)
-        except MPException as e:
-            _logger.error(f"Cannot parse class model file: {self.xcm_model_path}")
-            sys.exit(str(e))
-        _logger.info("Parsing complete")
-
-        self.wiki_path.mkdir(exist_ok=True)  # Create the wiki dir if it does not exist
-
-        # Imported classes are described with their home subsystem
-        self.classes = [c for c in self.model.classes if not c.get('import')]
-
+        self.copied_images = copied_images
         self.format_index()
         self.format_classes()
         self.format_relationships()
+        if self.undescribed:
+            _logger.warning(f"{self.name}: {self.undescribed} of {self.described + self.undescribed} descriptions "
+                            f"are missing, placeholders inserted (use -L to list them in the log file)")
 
     def format_index(self):
         """
-        Generate the page that links to every class and relationship page
+        Generate the page that describes the subsystem and links to every class and relationship page
         """
-        title = f"{self.model.subsystem['name']} Class Model"
         lines = []
         if self.source_url:
-            stem = self.xcm_model_path.stem
-            lines += [
-                f"#### [{self.model.subsystem['name']} Class Diagram]({self.source_url}/layouts/{stem}.pdf)", "",
-                f"#### [Class Model Text]({self.source_url}/{self.xcm_model_path.name})", "",
-            ]
-        lines += ["#### Classes"]
+            # The diagram may be in a layouts folder or next to the xcm file
+            diagram = next(iter(sorted(self.subsystem_path.rglob(f"{self.xcm_path.stem}.pdf"))), None)
+            if diagram:
+                lines += [f"#### [{self.name} Class Diagram]({self.build_source_link(diagram)})", ""]
+            else:
+                _logger.warning(f"{self.name}: No {self.xcm_path.stem}.pdf class diagram found to link")
+            lines += [f"#### [Class Model Text]({self.build_source_link(self.xcm_path)})", ""]
+
+        # The parser does not support a subsystem description yet, so this is a placeholder until it does
+        lines += self.format_description(self.model.subsystem, label=f"{self.name} Subsystem")
+
+        lines += ["", "#### Classes"]
         lines += [f"+ [[{name}]]" for name in sorted(c['name'] for c in self.classes)]
         lines += ["", "#### Relationships"]
         rnums = sorted((r['rnum'] for r in self.model.rels), key=lambda rnum: int(rnum.lstrip('OR')))
         lines += [f"+ [[{rnum}]]" for rnum in rnums]
-        self.gen_md_file(name=title, content=lines)
+        self.gen_md_file(name=self.index_title, content=lines)
+
+    def build_source_link(self, file: Path) -> str:
+        """
+        :param file: A file somewhere in the subsystem folder
+        :return: Its web location
+        """
+        return f"{self.source_url}/{quote(file.relative_to(self.subsystem_path).as_posix())}"
 
     def format_classes(self):
         """
@@ -267,12 +306,14 @@ class ClassModelFile:
     def format_description(self, element, label: str) -> list[str]:
         """
         :param element: Parse of a class, attribute or relationship
-        :param label: Name of the element, for the warning message
+        :param label: Name of the element, for the log
         :return: Description text, or a visible placeholder if none was supplied
         """
         if not element.get('description'):
-            _logger.warning(f"No description: {label}")
-            return [_no_description]
+            _logger.info(f"No description: {label}")
+            self.undescribed += 1
+            return [NO_DESCRIPTION]
+        self.described += 1
         return self.format_text(element['description'], element.get('description_images', []))
 
     def format_text(self, text: str, images: list[str]) -> list[str]:
@@ -307,8 +348,12 @@ class ClassModelFile:
         if wiki_image.is_absolute() or '..' in wiki_image.parts:
             wiki_image = PurePosixPath(_image_folder) / wiki_image.name
 
-        source = self.xcm_model_path.parent / image
+        source = self.xcm_path.parent / image
         if source.is_file():
+            previous = self.copied_images.setdefault(str(wiki_image), source)
+            if previous != source:
+                _logger.warning(f"{wiki_image} in the wiki replaced, since two images have the same name:\n"
+                                f"    {previous}\n    {source}")
             target = self.wiki_path / wiki_image
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(source, target)
@@ -321,9 +366,9 @@ class ClassModelFile:
         """
         Writes content out to a markdown file
 
-        :param name: The page name, with spaces replaced by hyphens and the .md suffix added in the file name
+        :param name: The page name, the file name is derived from it
         :param content: Lines of text without newlines
         """
-        file_path = self.wiki_path / f"{name.replace(' ', '-')}.md"
+        file_path = self.wiki_path / f"{page_name(name)}.md"
         file_path.write_text("\n".join(content) + "\n", encoding="utf-8")
         _logger.info(f"Created: {file_path}")
