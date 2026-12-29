@@ -6,12 +6,16 @@ The descriptions come from the *.xcm files, along with the identifiers, attribut
 
 The domain and subsystem descriptions come from the optional `domain.md` and `subsystem.md` files. Their text is copied as is, so you can use any markdown supported by the wiki.
 
+To include an image in any description, put its file name in angle brackets on a line by itself, `<R152-10.png>` for example. The file goes in the `images` folder next to the file that refers to it. All images are copied into a single `images` folder in the wiki, so each one needs a different name. You'll get a warning if an image is missing or two have the same name.
+
 Start with a domain folder that contains a folder for each subsystem. Each subsystem has one class-model folder with one *.xcm file:
 
     vehicle-guidance/
         domain.md           description of the domain (optional)
+        images/             images referenced in domain.md (optional)
         ego/
             subsystem.md    description of the subsystem (optional)
+            images/         images referenced in subsystem.md (optional)
             class-model/
                 ego.xcm
                 images/     images referenced in descriptions, <R152-10.png> for example

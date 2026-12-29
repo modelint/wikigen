@@ -4,14 +4,14 @@ cm.py – Generate class model wiki pages from an xcm file
 
 # System
 import logging
-import shutil
 import sys
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from urllib.parse import quote
 
 # Model Integration
 from xcm_parser.class_model_parser import ClassModelParser
 from xcm_parser.exceptions import MPException
+from xcm_wiki.description import format_text, read_description
 
 _logger = logging.getLogger(__name__)
 
@@ -52,7 +52,6 @@ _mult_name = {
 }
 
 NO_DESCRIPTION = "_No description yet_"
-_image_folder = "images"
 _subsystem_description_file = "subsystem.md"
 _diagram_suffix = "_xuml"  # Diagram shown on the subsystem page. Ex: road_xuml.svg
 
@@ -63,16 +62,6 @@ def page_name(title: str) -> str:
     :return: Name of the page as it appears in the file name and url. Ex: Shaft-Level
     """
     return title.replace(' ', '-')
-
-
-def read_description(path: Path) -> str | None:
-    """
-    :param path: An optional markdown file that describes a domain or subsystem
-    :return: The text of the file, or None if the file is absent or blank
-    """
-    if not path.is_file():
-        return None
-    return path.read_text(encoding="utf-8").strip() or None
 
 
 class ClassModelFile:
@@ -139,9 +128,9 @@ class ClassModelFile:
         Generate the page that describes the subsystem and links to every class and relationship page
         """
         # The parser does not support a subsystem description yet, so it comes from a separate file
-        text = read_description(self.subsystem_path / _subsystem_description_file)
-        lines = self.format_description({'description': text} if text else self.model.subsystem,
-                                        label=f"{self.name} Subsystem")
+        description = read_description(self.subsystem_path / _subsystem_description_file)
+        lines = self.format_description(description or self.model.subsystem, label=f"{self.name} Subsystem",
+                                        source_dir=self.subsystem_path if description else None)
         if self.source_url:
             lines += ["", *self.format_diagram()]
 
@@ -201,7 +190,8 @@ class ClassModelFile:
             lines += ["", "### Identifiers", ""]
             lines += self.build_id_list(c['attributes'])
             if c.get('id_description'):
-                lines += ["", *self.format_text(c['id_description'], c.get('id_description_images', []))]
+                lines += ["", *format_text(c['id_description'], c.get('id_description_images', []),
+                                          self.xcm_path.parent, self.wiki_path, self.copied_images)]
 
             lines += ["", "### Attributes", ""]
             lines += self.build_attr_section(cname=c['name'], attributes=c['attributes'])
@@ -340,10 +330,11 @@ class ClassModelFile:
             lines.append(f"{attr_set(ref['source'])} -> {attr_set(ref['target'])}{reflexive}")
         return lines
 
-    def format_description(self, element, label: str) -> list[str]:
+    def format_description(self, element, label: str, source_dir: Path | None = None) -> list[str]:
         """
         :param element: Parse of a class, attribute or relationship
         :param label: Name of the element, for the log
+        :param source_dir: The folder that image paths are relative to, the xcm file's folder by default
         :return: Description text, or a visible placeholder if none was supplied
         """
         if not element.get('description'):
@@ -351,53 +342,8 @@ class ClassModelFile:
             self.undescribed += 1
             return [NO_DESCRIPTION]
         self.described += 1
-        return self.format_text(element['description'], element.get('description_images', []))
-
-    def format_text(self, text: str, images: list[str]) -> list[str]:
-        """
-        Pass descriptive text through as is, except that each image marker is replaced by a wiki image link set off
-        by blank lines, and the image file is copied into the wiki.
-
-        :param text: Description text from the parse
-        :param images: Paths, relative to the xcm file, of the images marked in the text
-        :return: Lines of markdown
-        """
-        links = {f"<{i}>": f"[[{self.copy_image(i)}]]" for i in images}
-        lines = []
-        after_image = False
-        for line in text.split('\n'):
-            link = links.get(line.strip())
-            if (link or after_image) and line.strip() and lines and lines[-1]:
-                lines.append("")
-            lines.append(link or line)
-            after_image = bool(link)
-        return lines
-
-    def copy_image(self, image: str) -> str:
-        """
-        Copy an image to the same relative location in the wiki. An image outside the model folder goes in the
-        wiki image folder.
-
-        :param image: Path relative to the xcm file
-        :return: Path relative to the wiki
-        """
-        wiki_image = PurePosixPath(image)
-        if wiki_image.is_absolute() or '..' in wiki_image.parts:
-            wiki_image = PurePosixPath(_image_folder) / wiki_image.name
-
-        source = self.xcm_path.parent / image
-        if source.is_file():
-            previous = self.copied_images.setdefault(str(wiki_image), source)
-            if previous != source:
-                _logger.warning(f"{wiki_image} in the wiki replaced, since two images have the same name:\n"
-                                f"    {previous}\n    {source}")
-            target = self.wiki_path / wiki_image
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(source, target)
-            _logger.info(f"Copied: {target}")
-        else:
-            _logger.warning(f"Image not found: {source}")
-        return str(wiki_image)
+        return format_text(element['description'], element.get('description_images', []),
+                           source_dir or self.xcm_path.parent, self.wiki_path, self.copied_images)
 
     def gen_md_file(self, name: str, content: list[str]):
         """

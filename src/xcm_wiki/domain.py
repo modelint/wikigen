@@ -7,7 +7,8 @@ import logging
 import sys
 from pathlib import Path
 
-from xcm_wiki.cm import ClassModelFile, NO_DESCRIPTION, page_name, read_description
+from xcm_wiki.cm import ClassModelFile, NO_DESCRIPTION, page_name
+from xcm_wiki.description import format_text, read_description
 
 _logger = logging.getLogger(__name__)
 
@@ -18,7 +19,7 @@ _domain_description_file = "domain.md"
 class Domain:
     """
     A domain folder contains one folder per subsystem, each with a single class model. The domain and subsystem
-    description files are optional:
+    description files are optional, as is an images folder next to each:
 
         vehicle-guidance/
             domain.md
@@ -56,8 +57,8 @@ class Domain:
 
         self.wiki_path.mkdir(exist_ok=True)  # Create the wiki dir if it does not exist
         self.update_sidebar()
-        self.update_about_page()
-        copied_images: dict[str, Path] = {}  # Shared, since all subsystems use the same wiki image folder
+        copied_images: dict[str, Path] = {}  # Shared, since all pages use the same wiki image folder
+        self.update_about_page(copied_images)
         for s in self.subsystems:
             s.generate(copied_images)
 
@@ -121,15 +122,19 @@ class Domain:
             sidebar_path.write_text("\n\n".join(lines) + "\n", encoding="utf-8")
             _logger.info(f"Created: {sidebar_path}")
 
-    def update_about_page(self):
+    def update_about_page(self, copied_images: dict[str, Path]):
         """
         Generate the page that describes the domain from the domain description file. Without that file, the page
         belongs to the user, so we supply only a placeholder and never change an existing page.
+
+        :param copied_images: Source of each image copied so far, keyed by location in the wiki. Updated here.
         """
         about_path = self.wiki_path / f"{self.about_page}.md"
-        text = read_description(self.path / _domain_description_file)
-        if text:
-            about_path.write_text(text + "\n", encoding="utf-8")
+        description = read_description(self.path / _domain_description_file)
+        if description:
+            lines = format_text(description['description'], description['description_images'],
+                                self.path, self.wiki_path, copied_images)
+            about_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
             _logger.info(f"Created: {about_path}")
         elif not about_path.exists():
             about_path.write_text(NO_DESCRIPTION + "\n", encoding="utf-8")
