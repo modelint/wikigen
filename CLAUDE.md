@@ -26,7 +26,7 @@ bump2version patch                      # updates pyproject.toml and __init__.py
 python -m build                         # build the distribution
 ```
 
-There are no tests or linter configuration. To check a change, generate from `src/xcm_wiki/input/vehicle-guidance` into a scratch directory and inspect the markdown. The `working/` directory is gitignored and holds local models and output.
+There are no tests or linter configuration. To check a change, generate from `working/vehicle-guidance` into a scratch directory and inspect the markdown. That is a symbolic link to `input/driving/vehicle-guidance` in the separate DrivingDLC project, where the models are maintained, so don't edit them as part of work here. The `working/` directory is gitignored and holds local models and output.
 
 Every run overwrites the generated pages in the target directory but never deletes stale ones (a renamed class leaves its old page behind). Don't point `-w` at a real wiki when testing.
 
