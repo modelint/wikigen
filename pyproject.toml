@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "xcm-wiki-gen"
-version = "0.2.0"
+version = "0.3.0"
 description = "Generates GitHub Wiki pages describing the classes and relationships of a modeled domain from its xcm (executable class model) files."
 readme = "README.md"
 authors = [{ name = "Leon Starr", email = "leon_starr@modelint.com" }]
