@@ -54,6 +54,7 @@ _mult_name = {
 NO_DESCRIPTION = "_No description yet_"
 _image_folder = "images"
 _subsystem_description_file = "subsystem.md"
+_diagram_suffix = "_xuml"  # Diagram shown on the subsystem page. Ex: road_xuml.svg
 
 
 def page_name(title: str) -> str:
@@ -137,20 +138,12 @@ class ClassModelFile:
         """
         Generate the page that describes the subsystem and links to every class and relationship page
         """
-        lines = []
-        if self.source_url:
-            # The diagram may be in a layouts folder or next to the xcm file
-            diagram = next(iter(sorted(self.subsystem_path.rglob(f"{self.xcm_path.stem}.pdf"))), None)
-            if diagram:
-                lines += [f"#### [{self.name} Class Diagram]({self.build_source_link(diagram)})", ""]
-            else:
-                _logger.warning(f"{self.name}: No {self.xcm_path.stem}.pdf class diagram found to link")
-            lines += [f"#### [Class Model Text]({self.build_source_link(self.xcm_path)})", ""]
-
         # The parser does not support a subsystem description yet, so it comes from a separate file
         text = read_description(self.subsystem_path / _subsystem_description_file)
-        lines += self.format_description({'description': text} if text else self.model.subsystem,
-                                         label=f"{self.name} Subsystem")
+        lines = self.format_description({'description': text} if text else self.model.subsystem,
+                                        label=f"{self.name} Subsystem")
+        if self.source_url:
+            lines += ["", *self.format_diagram()]
 
         lines += ["", "#### Classes"]
         lines += [f"+ [[{name}]]" for name in sorted(c['name'] for c in self.classes)]
@@ -158,6 +151,37 @@ class ClassModelFile:
         rnums = sorted((r['rnum'] for r in self.model.rels), key=lambda rnum: int(rnum.lstrip('OR')))
         lines += [f"+ [[{rnum}]]" for rnum in rnums]
         self.gen_md_file(name=self.index_title, content=lines)
+
+    def format_diagram(self) -> list[str]:
+        """
+        Show the class diagram, which links to its full size image, followed by links to the pdf and the model text.
+        The image is displayed from its web location rather than copied into the wiki.
+
+        :return: The class diagram section
+        """
+        lines = ["#### Class Diagram", ""]
+        diagram = self.find_file(f"{self.xcm_path.stem}{_diagram_suffix}.svg")
+        if diagram:
+            # GitHub serves the image itself from raw, blob is a web page that displays it
+            url = self.build_source_link(diagram).replace("/blob/", "/raw/", 1)
+            lines += [f"[![Class Diagram]({url})]({url})", ""]
+        else:
+            _logger.warning(f"{self.name}: No {self.xcm_path.stem}{_diagram_suffix}.svg class diagram found to show")
+
+        # Prefer a pdf in the same notation as the image
+        pdf = self.find_file(f"{self.xcm_path.stem}{_diagram_suffix}.pdf") or self.find_file(f"{self.xcm_path.stem}.pdf")
+        if pdf:
+            lines += [f"[download pdf]({self.build_source_link(pdf)})", ""]
+        else:
+            _logger.warning(f"{self.name}: No class diagram pdf found to link")
+        return lines + [f"[class model text]({self.build_source_link(self.xcm_path)})"]
+
+    def find_file(self, name: str) -> Path | None:
+        """
+        :param name: Name of a file that may be anywhere in the subsystem folder, such as in a layouts folder
+        :return: Its path or None if not found
+        """
+        return next(iter(sorted(self.subsystem_path.rglob(name))), None)
 
     def build_source_link(self, file: Path) -> str:
         """

@@ -18,7 +18,7 @@ Requires Python 3.13+.
 pip install -e ".[dev,build]"           # dev install
 
 wikigen -d path/to/domain -w outdir     # generate (or: python -m xcm_wiki ...)
-wikigen -d domain -w outdir -u URL      # URL of the domain folder; adds diagram/model links to each index
+wikigen -d domain -w outdir -u URL      # URL of the domain folder; adds the diagram and model links to each index
 wikigen -d domain -w outdir -L          # keep the xcm_wiki.log diagnostic file (lists each missing description)
 wikigen -d domain -w outdir -D          # parser debug: PDFs in ./diagnostics (needs graphviz `dot`)
 
@@ -26,7 +26,7 @@ bump2version patch                      # updates pyproject.toml and __init__.py
 python -m build                         # build the distribution
 ```
 
-There are no tests or linter configuration. To check a change, generate from `working/vehicle-guidance` into a scratch directory and inspect the markdown. That is a symbolic link to `input/driving/vehicle-guidance` in the separate DrivingDLC project, where the models are maintained, so don't edit them as part of work here. The `working/` directory is gitignored and holds local models and output.
+There are no tests or linter configuration. To check a change, generate from `working/vehicle-guidance` into a scratch directory and inspect the markdown. That is a symbolic link to `models/driving/vehicle-guidance` in the separate DrivingDLC project, where the models are maintained, so don't edit them as part of work here. The `working/` directory is gitignored and holds local models and output.
 
 Every run overwrites the generated pages in the target directory but never deletes stale ones (a renamed class leaves its old page behind). Don't point `-w` at a real wiki when testing.
 
@@ -53,6 +53,7 @@ The flow is `__main__.py` (arguments, logging) → `Domain` in `domain.py` → o
 - Referential attributes (`R` tag) are omitted unless they have a description.
 - A missing description or type is shown as a visible placeholder. Missing descriptions are summarized in one warning per subsystem.
 - The subsystem description goes above the Classes header. It comes from `subsystem.md`. Without that file, `format_index()` falls back to a `description` key in the `subsystem` dict, which `xcm-parser` 0.4.0 does not supply, and then to a placeholder.
+- With `-u`, `format_diagram()` shows `<xcm name>_xuml.svg` below the subsystem description. The svg may be anywhere in the subsystem folder and is displayed from the repository (`/blob/` in the URL becomes `/raw/`), not copied into the wiki. The pdf link prefers `<xcm name>_xuml.pdf` over `<xcm name>.pdf`.
 - `_format_rule` in `cm.py` normalizes multiplicity pairs for the header only (`M:1` is shown as `1:M`).
 
 The files in `src/xcm_wiki/templates/` are reference examples of the intended output and are not loaded by the code. The actual format is hard-coded in `cm.py`, so update both when the format changes.

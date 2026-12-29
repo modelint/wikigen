@@ -28,7 +28,9 @@ Then do this:
 
 `-w` specifies the target wiki directory, it will be created if it does not exist
 
-`-u` (optional) specifies the web location of the domain folder, https://github.com/me/driving/blob/main/vehicle-guidance for example. If supplied, each subsystem page links to its class diagram (a pdf with the same name as the xcm file, anywhere in the subsystem folder) and its model text.
+`-u` (optional) specifies the web location of the domain folder, https://github.com/me/driving/blob/main/vehicle-guidance for example. If supplied, each subsystem page shows its class diagram, with links to a pdf of the diagram and the model text.
+
+The diagram files can be anywhere in the subsystem folder, but the convention is a `layouts` folder inside `class-model`. For `road.xcm`, the page shows `road_xuml.svg` and links to `road_xuml.pdf`, or to `road.pdf` if there isn't one. The files are not copied into the wiki, so they must be pushed to the web location. You can generate them with [Flatland](https://github.com/modelint/flatland).
 
 ### What gets generated
 

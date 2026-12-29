@@ -1,8 +1,12 @@
-#### [Subsys Class Diagram](url)
-
-#### [Class Model Text](url)
-
 Subsystem description
+
+#### Class Diagram
+
+[![Class Diagram](svg url)](svg url)
+
+[download pdf](url)
+
+[class model text](url)
 
 #### Classes
 + [[ClassA]]
