@@ -4,14 +4,19 @@ Here we take the *.xcm files (Executable Class Models) of a single modeled domai
 
 The descriptions come from the *.xcm files, along with the identifiers, attribute types, relationship phrases and formalization. Images referenced in the descriptions are copied into the wiki. So the model files are the single source for the wiki pages. A placeholder is inserted wherever a description is missing.
 
+The domain and subsystem descriptions come from the optional `domain.md` and `subsystem.md` files. Their text is copied as is, so you can use any markdown supported by the wiki.
+
 Start with a domain folder that contains a folder for each subsystem. Each subsystem has one class-model folder with one *.xcm file:
 
     vehicle-guidance/
+        domain.md           description of the domain (optional)
         ego/
+            subsystem.md    description of the subsystem (optional)
             class-model/
                 ego.xcm
                 images/     images referenced in descriptions, <R152-10.png> for example
         road/
+            subsystem.md
             class-model/
                 road.xcm
 
@@ -27,9 +32,11 @@ Then do this:
 
 ### What gets generated
 
-For each subsystem you get a page that links to a page for each class and relationship. These pages are overwritten each time you run the command, so edit descriptions in the xcm file and not in the wiki.
+For each subsystem you get a page that links to a page for each class and relationship. These pages are overwritten each time you run the command, so edit descriptions in the xcm and `subsystem.md` files and not in the wiki.
 
-If they don't already exist, you also get a sidebar with a section for the domain and a placeholder page for the domain description. These are yours to edit and rearrange, and are never overwritten. If you add a subsystem later, wikigen will tell you what link to add to your sidebar.
+You also get an "About this domain" page. If there is a `domain.md` file, the page is overwritten with its text each time. Otherwise a placeholder page is created, which is yours to edit and is never overwritten.
+
+If there isn't one already, you also get a sidebar with a section for the domain. It is yours to edit and rearrange, and is never overwritten. If you add a subsystem later, wikigen will tell you what link to add to your sidebar.
 
 Any other files in the wiki, such as Home.md, are left alone.
 

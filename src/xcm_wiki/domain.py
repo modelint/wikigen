@@ -7,22 +7,27 @@ import logging
 import sys
 from pathlib import Path
 
-from xcm_wiki.cm import ClassModelFile, NO_DESCRIPTION, page_name
+from xcm_wiki.cm import ClassModelFile, NO_DESCRIPTION, page_name, read_description
 
 _logger = logging.getLogger(__name__)
 
 _class_model_folder = "class-model"
+_domain_description_file = "domain.md"
 
 
 class Domain:
     """
-    A domain folder contains one folder per subsystem, each with a single class model:
+    A domain folder contains one folder per subsystem, each with a single class model. The domain and subsystem
+    description files are optional:
 
         vehicle-guidance/
+            domain.md
             ego/
+                subsystem.md
                 class-model/
                     ego.xcm
             road/
+                subsystem.md
                 class-model/
                     road.xcm
     """
@@ -51,6 +56,7 @@ class Domain:
 
         self.wiki_path.mkdir(exist_ok=True)  # Create the wiki dir if it does not exist
         self.update_sidebar()
+        self.update_about_page()
         copied_images: dict[str, Path] = {}  # Shared, since all subsystems use the same wiki image folder
         for s in self.subsystems:
             s.generate(copied_images)
@@ -115,8 +121,16 @@ class Domain:
             sidebar_path.write_text("\n\n".join(lines) + "\n", encoding="utf-8")
             _logger.info(f"Created: {sidebar_path}")
 
-        # The domain description is written by the user, so we supply only a placeholder
+    def update_about_page(self):
+        """
+        Generate the page that describes the domain from the domain description file. Without that file, the page
+        belongs to the user, so we supply only a placeholder and never change an existing page.
+        """
         about_path = self.wiki_path / f"{self.about_page}.md"
-        if not about_path.exists():
+        text = read_description(self.path / _domain_description_file)
+        if text:
+            about_path.write_text(text + "\n", encoding="utf-8")
+            _logger.info(f"Created: {about_path}")
+        elif not about_path.exists():
             about_path.write_text(NO_DESCRIPTION + "\n", encoding="utf-8")
             _logger.warning(f"No domain description. Created placeholder: {about_path.name}")

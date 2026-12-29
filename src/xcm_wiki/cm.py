@@ -53,6 +53,7 @@ _mult_name = {
 
 NO_DESCRIPTION = "_No description yet_"
 _image_folder = "images"
+_subsystem_description_file = "subsystem.md"
 
 
 def page_name(title: str) -> str:
@@ -61,6 +62,16 @@ def page_name(title: str) -> str:
     :return: Name of the page as it appears in the file name and url. Ex: Shaft-Level
     """
     return title.replace(' ', '-')
+
+
+def read_description(path: Path) -> str | None:
+    """
+    :param path: An optional markdown file that describes a domain or subsystem
+    :return: The text of the file, or None if the file is absent or blank
+    """
+    if not path.is_file():
+        return None
+    return path.read_text(encoding="utf-8").strip() or None
 
 
 class ClassModelFile:
@@ -136,8 +147,10 @@ class ClassModelFile:
                 _logger.warning(f"{self.name}: No {self.xcm_path.stem}.pdf class diagram found to link")
             lines += [f"#### [Class Model Text]({self.build_source_link(self.xcm_path)})", ""]
 
-        # The parser does not support a subsystem description yet, so this is a placeholder until it does
-        lines += self.format_description(self.model.subsystem, label=f"{self.name} Subsystem")
+        # The parser does not support a subsystem description yet, so it comes from a separate file
+        text = read_description(self.subsystem_path / _subsystem_description_file)
+        lines += self.format_description({'description': text} if text else self.model.subsystem,
+                                         label=f"{self.name} Subsystem")
 
         lines += ["", "#### Classes"]
         lines += [f"+ [[{name}]]" for name in sorted(c['name'] for c in self.classes)]
