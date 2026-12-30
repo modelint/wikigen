@@ -53,8 +53,9 @@ Usage is in the README and the architecture is in `CLAUDE.md`, so neither is rep
 
 ## Open items
 
-- **Flatland's environment has `xcm-parser` 0.3.6**, which can't parse an xcm file that contains descriptions. The diagrams were
-  generated using a temporary copy of 0.4.0. To fix it, upgrade `xcm-parser` in `~/SDEV/Command_Environments/flatland3`.
+- **Done (December 30, 2026): Flatland's environment had `xcm-parser` 0.3.6**, which can't parse an xcm file that contains
+  descriptions. The diagrams were generated using a temporary copy of 0.4.0. `~/SDEV/Command_Environments/flatland3` now has
+  0.4.0, and the installed `flatland` command draws the ego and road models.
 - **The installed `wikigen` command** runs from `~/SDEV/Command_Environments/wiki`, which wasn't upgraded to 0.3.0 in this session.
 - **Missing descriptions:** Approach, Approach.ID, Approach Lane, Ego Vehicle.ID, R180 and Lane Division.ID.
 - **`ego_lane_change_elements.png`** is in `ego/class-model/images`, but nothing refers to it. If it's meant for
